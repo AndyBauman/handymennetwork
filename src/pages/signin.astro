@@ -1,18 +1,18 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import AuthForm from "@/components/AuthForm";
+import AuthUnavailable from "@/components/AuthUnavailable.astro";
 import { SITE_NAME } from "@/data/constants";
 
 const title = `Sign in — ${SITE_NAME}`;
-const description = "Sign in to your Handymen Network account to book repairs, track projects, and manage your profile.";
+const description = "Sign in to manage your Handymen Network account.";
 ---
 
 <BaseLayout title={title} description={description} noindex>
   <h1 class="font-display text-4xl font-bold text-brand-green text-center">Welcome back</h1>
-  <p class="mt-2 text-xl text-center text-brand-charcoal/80">
-    Sign in to book repairs and track your projects.
-  </p>
-  <div class="mt-8">
-    <AuthForm client:load initialMode="signin" />
+  <div class="mt-8 text-center">
+    {import.meta.env.PUBLIC_AUTH_ENABLED === "true"
+      ? <AuthForm client:load initialMode="signin" />
+      : <AuthUnavailable />}
   </div>
 </BaseLayout>

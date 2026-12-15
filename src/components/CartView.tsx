@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
+import { findBookableLine, PREFERRED_WINDOWS } from "@/data/booking";
+import { SUPPORT_EMAIL } from "@/data/constants";
 import {
   getCart,
   removeFromCart,
@@ -9,8 +11,16 @@ import {
   type CartItem,
 } from "@/lib/cart";
 
+const fieldClass = "w-full p-3 rounded-lg border-2 border-brand-green/20 text-lg focus:border-brand-green focus:outline-none";
+
 export default function CartView() {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [requestId, setRequestId] = useState("");
+  const inFlight = useRef(false);
+  const retry = useRef<{ payload: string; id: string } | null>(null);
+  const confirmation = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     setItems(getCart());
@@ -19,7 +29,76 @@ export default function CartView() {
     return () => window.removeEventListener("cart-updated", handler);
   }, []);
 
-  const total = cartTotal(items);
+  useEffect(() => {
+    if (requestId) confirmation.current?.focus();
+  }, [requestId]);
+
+  const currentItems = items.map((item) => {
+    const entry = findBookableLine(item.id, item.type);
+    return entry ? { ...item, name: entry.name, price: entry.price } : item;
+  });
+  const total = cartTotal(currentItems);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    const fields = new FormData(event.currentTarget);
+    const value = (name: string) => String(fields.get(name) ?? "").trim();
+    const payload = {
+      name: value("name"),
+      phone: value("phone"),
+      email: value("email"),
+      address: value("address"),
+      zip: value("zip"),
+      preferredDate: value("preferredDate") || undefined,
+      preferredWindow: value("preferredWindow"),
+      notes: value("notes"),
+      website: value("website"),
+      items: items.map(({ id, type, quantity }) => ({ id, type, qty: quantity })),
+    };
+    const serialized = JSON.stringify(payload);
+    inFlight.current = true;
+    setSending(true);
+    setError("");
+
+    try {
+      if (retry.current?.payload !== serialized) {
+        retry.current = { payload: serialized, id: crypto.randomUUID() };
+      }
+      const id = retry.current.id;
+      const response = await fetch("/api/booking", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...payload, requestId: id }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.requestId !== id) {
+        setError(typeof result?.error === "string" ? result.error : `We couldn’t confirm your request. Try again or email ${SUPPORT_EMAIL}.`);
+        return;
+      }
+      setRequestId(id);
+      // Another tab may have changed the cart while the request was in flight.
+      if (JSON.stringify(getCart()) === JSON.stringify(items)) clearCart();
+    } catch {
+      setError(`We couldn’t confirm your request. Try again or email ${SUPPORT_EMAIL}.`);
+    } finally {
+      inFlight.current = false;
+      setSending(false);
+    }
+  }
+
+  if (requestId) {
+    return (
+      <section className="rounded-2xl bg-white border-2 border-brand-green/20 p-8">
+        <h2 tabIndex={-1} ref={confirmation} className="font-display text-3xl font-bold text-brand-green">
+          Request received
+        </h2>
+        <p className="mt-4 text-xl">We sent you a confirmation email. We’ll contact you to confirm availability and timing.</p>
+        <p className="mt-2 text-lg">This is not a confirmed appointment. No payment was taken.</p>
+        <p className="mt-3 text-lg">Request reference: <span className="break-all">{requestId}</span></p>
+      </section>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -42,7 +121,7 @@ export default function CartView() {
     <div className="space-y-6">
       <div className="rounded-2xl bg-white border-2 border-brand-green/20 overflow-hidden">
         <div className="divide-y divide-brand-green/10">
-          {items.map((item) => (
+          {currentItems.map((item) => (
             <div
               key={`${item.type}:${item.id}`}
               className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5"
@@ -62,6 +141,7 @@ export default function CartView() {
                 <div className="flex items-center border-2 border-brand-green/20 rounded-lg overflow-hidden">
                   <button
                     type="button"
+                    disabled={sending}
                     onClick={() => updateQuantity(item.id, item.quantity - 1, item.type)}
                     className="w-10 h-10 flex items-center justify-center text-xl font-bold hover:bg-brand-stone"
                     aria-label={`Decrease quantity of ${item.name}`}
@@ -73,6 +153,7 @@ export default function CartView() {
                   </span>
                   <button
                     type="button"
+                    disabled={sending || item.quantity >= 99}
                     onClick={() => updateQuantity(item.id, item.quantity + 1, item.type)}
                     className="w-10 h-10 flex items-center justify-center text-xl font-bold hover:bg-brand-stone"
                     aria-label={`Increase quantity of ${item.name}`}
@@ -85,6 +166,7 @@ export default function CartView() {
                 </span>
                 <button
                   type="button"
+                  disabled={sending}
                   onClick={() => removeFromCart(item.id, item.type)}
                   className="w-10 h-10 flex items-center justify-center text-brand-charcoal/50 hover:text-red-600 rounded-lg"
                   aria-label={`Remove ${item.name}`}
@@ -99,69 +181,90 @@ export default function CartView() {
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white border-2 border-brand-green/20 p-5 space-y-4">
+      <form method="post" onSubmit={submit} className="rounded-2xl bg-white border-2 border-brand-green/20 p-5 space-y-4">
         <div className="flex justify-between text-xl font-bold">
-          <span>Total</span>
+          <span>Menu subtotal</span>
           <span className="text-brand-green">{formatUsd(total)}</span>
         </div>
-        <p className="text-brand-charcoal/70">
-          Price shown is for the described scope of work. No hidden fees.
+        <p className="text-lg">
+          Tell us when you’d prefer a visit. We’ll contact you to confirm availability and timing. No payment is taken here.
         </p>
 
-        <div className="border-t border-brand-green/10 pt-4 space-y-4">
+        <fieldset disabled={sending} className="border-t border-brand-green/10 pt-4 space-y-4">
+          <legend className="sr-only">Your contact and repair details</legend>
+          <div hidden>
+            <label htmlFor="book-website">Leave this blank</label>
+            <input id="book-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+          </div>
+          <div>
+            <label htmlFor="book-name" className="block font-semibold text-lg mb-1">Your name</label>
+            <input id="book-name" name="name" autoComplete="name" required maxLength={120} className={fieldClass} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="book-phone" className="block font-semibold text-lg mb-1">Phone</label>
+              <input id="book-phone" name="phone" type="tel" autoComplete="tel" required maxLength={35} className={fieldClass} />
+            </div>
+            <div>
+              <label htmlFor="book-email" className="block font-semibold text-lg mb-1">Email for your confirmation</label>
+              <input id="book-email" name="email" type="email" autoComplete="email" required maxLength={254} className={fieldClass} />
+            </div>
+          </div>
           <div>
             <label htmlFor="address" className="block font-semibold text-lg mb-1">
               Service address
             </label>
             <input
-              type="text"
               id="address"
-              placeholder="Enter your full address"
-              className="w-full p-3 rounded-lg border-2 border-brand-green/20 text-lg focus:border-brand-green focus:outline-none"
+              name="address"
+              autoComplete="street-address"
+              placeholder="Street address, city, and state"
+              required
+              maxLength={300}
+              className={fieldClass}
             />
           </div>
-
+          <div>
+            <label htmlFor="book-zip" className="block font-semibold text-lg mb-1">ZIP code</label>
+            <input id="book-zip" name="zip" autoComplete="postal-code" inputMode="numeric" required maxLength={10} className={fieldClass} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="book-date" className="block font-semibold text-lg mb-1">Preferred date (optional)</label>
+              <input id="book-date" name="preferredDate" type="date" className={fieldClass} />
+            </div>
+            <div>
+              <label htmlFor="book-window" className="block font-semibold text-lg mb-1">Preferred time (local time)</label>
+              <select id="book-window" name="preferredWindow" required className={fieldClass} defaultValue="">
+                <option value="" disabled>Choose a time window</option>
+                {PREFERRED_WINDOWS.map((window) => <option key={window}>{window}</option>)}
+              </select>
+            </div>
+          </div>
           <div>
             <label htmlFor="notes" className="block font-semibold text-lg mb-1">
-              Notes for your handyman <span className="font-normal text-brand-charcoal/60">(optional)</span>
+              Notes about the repair (optional)
             </label>
             <textarea
               id="notes"
+              name="notes"
               rows={3}
-              placeholder="Parking info, gate code, pets, special instructions..."
-              className="w-full p-3 rounded-lg border-2 border-brand-green/20 text-lg focus:border-brand-green focus:outline-none resize-y"
+              maxLength={2000}
+              placeholder="Tell us anything we should know about the repair."
+              className={`${fieldClass} resize-y`}
             />
           </div>
+        </fieldset>
 
-          <div className="flex items-start gap-3 p-4 bg-brand-stone rounded-xl">
-            <input
-              type="checkbox"
-              id="familiar-pro"
-              className="mt-1 w-5 h-5 rounded border-brand-green/30 accent-brand-green"
-            />
-            <div>
-              <label htmlFor="familiar-pro" className="font-semibold text-lg cursor-pointer">
-                I can wait for a familiar pro
-              </label>
-              <p className="text-brand-charcoal/70 mt-1">
-                If you've had a highly-rated handyman before, we'll hold your request up to 2 hours
-                for them to become available. If they can't make it, we'll match you with the next
-                best pro.
-              </p>
-            </div>
-          </div>
-        </div>
+        {error && <p role="alert" className="text-lg text-red-900">{error}</p>}
+        <p role="status" className="sr-only">{sending ? "Sending your repair request." : ""}</p>
 
         <button
-          type="button"
-          className="w-full min-h-[3.5rem] rounded-xl bg-brand-green text-brand-cream font-bold text-xl shadow hover:brightness-110 transition-all"
-          onClick={() =>
-            alert(
-              "Payment integration coming soon. Your cart is saved — sign in to complete checkout.",
-            )
-          }
+          type="submit"
+          disabled={sending}
+          className="w-full min-h-[3.5rem] rounded-xl bg-brand-green text-brand-cream font-bold text-xl shadow hover:brightness-110 disabled:opacity-70"
         >
-          Continue to payment — {formatUsd(total)}
+          {sending ? "Sending…" : "Request a repair"}
         </button>
 
         <div className="flex justify-between items-center pt-2">
@@ -170,6 +273,7 @@ export default function CartView() {
           </a>
           <button
             type="button"
+            disabled={sending}
             onClick={() => {
               clearCart();
               setItems([]);
@@ -179,7 +283,7 @@ export default function CartView() {
             Clear list
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }
