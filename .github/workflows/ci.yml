@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/phase-0-booking-intake]
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -26,3 +26,45 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Check static links
+        run: node scripts/qa-linkcheck.mjs
+
+  dispatch:
+    runs-on: ubuntu-latest
+    services:
+      postgis:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: ${{ job.services.postgis.ports[5432] }}
+      PGUSER: postgres
+      PGPASSWORD: local-ci-only
+      PGDATABASE: handymennetwork_dispatch_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Apply migrations in disposable database
+        run: |
+          createdb --maintenance-db=postgres --template=template0 "$PGDATABASE"
+          psql -X -v ON_ERROR_STOP=1 \
+            -f supabase/tests/bootstrap.sql \
+            -f supabase/migrations/20261214090000_dispatch_schema.sql \
+            -f supabase/migrations/20261214090100_dispatch_functions.sql \
+            -f supabase/tests/dispatch.sql
+
+      - name: Check menu parity and simultaneous acceptance
+        run: node scripts/qa-dispatch.mjs
