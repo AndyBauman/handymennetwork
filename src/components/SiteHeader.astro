@@ -97,9 +97,11 @@ const nav = [
         })
       }
       <!-- Account link lives in the nav so the mobile bar stays one row. -->
-      <div class="mt-2 sm:mt-0 sm:ml-1 flex">
-        <AuthNav client:load />
-      </div>
+      {import.meta.env.PUBLIC_AUTH_ENABLED === "true" && (
+        <div class="mt-2 sm:mt-0 sm:ml-1 flex">
+          <AuthNav client:load />
+        </div>
+      )}
     </nav>
   </div>
 </header>

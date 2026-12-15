@@ -25,7 +25,7 @@ export const allFaqs: Faq[] = [
   {
     category: "Pricing & payment",
     q: "Do I pay before or after the work is done?",
-    a: "You pay when you book so we can hold your spot and dispatch only available pros. Cancellations before arrival follow our refund policy.",
+    a: "The online repair request does not take a payment. We’ll contact you about availability, timing, and how to pay before you confirm a visit.",
   },
   {
     category: "Pricing & payment",
@@ -45,7 +45,7 @@ export const allFaqs: Faq[] = [
   {
     category: "Pricing & payment",
     q: "What payment methods do you take?",
-    a: "Major cards and common digital wallets through our secure checkout.",
+    a: "There is no online payment step in the repair request form. We’ll confirm payment options when we contact you.",
   },
   {
     category: "Pricing & payment",
@@ -55,17 +55,17 @@ export const allFaqs: Faq[] = [
   {
     category: "Booking & scheduling",
     q: "How fast can someone come?",
-    a: "We only ping vetted handymen who are active and not on another job, so many requests get picked up quickly. If no one is free, we offer scheduling or next steps in the app.",
+    a: "Timing depends on your location, the repair, and local availability. We’ll contact you after you request a visit.",
   },
   {
     category: "Booking & scheduling",
     q: "Can I schedule for a specific day and time?",
-    a: "Yes. You can choose “schedule later” when instant help is not available.",
+    a: "You can tell us your preferred date and time window. The request does not reserve a slot; we’ll confirm a time with you.",
   },
   {
     category: "Booking & scheduling",
     q: "What if no one is available right now?",
-    a: "We notify you within a few minutes with options: schedule later today, pick another time, or use Help in the app / Get help on the site.",
+    a: "You can still submit a request. No payment is taken, and we’ll contact you to discuss availability.",
   },
   {
     category: "Booking & scheduling",
@@ -85,7 +85,7 @@ export const allFaqs: Faq[] = [
   {
     category: "Booking & scheduling",
     q: "Do you offer same-day service?",
-    a: "Often, when enough handymen are active in your area. Book early in the day for the best chance of afternoon service.",
+    a: "Same-day service isn’t guaranteed. Submit a request and we’ll check availability for your address.",
   },
   {
     category: "Trust & safety",

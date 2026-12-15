@@ -5,8 +5,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-const DIST = path.resolve("dist");
-
 async function walk(dir) {
   const out = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -25,6 +23,9 @@ const exists = async (p) => {
     return false;
   }
 };
+
+// On-demand routes make the Vercel adapter put public files under dist/client.
+const DIST = path.resolve((await exists("dist/client/index.html")) ? "dist/client" : "dist");
 
 async function routeExists(pathname) {
   const clean = pathname.split("#")[0].split("?")[0];
@@ -115,7 +116,7 @@ const report = (label, rows) => {
   if (rows.length > 40) console.log(`  ...and ${rows.length - 40} more`);
 };
 
-console.log(`Scanned ${files.length} HTML pages in dist/`);
+console.log(`Scanned ${files.length} HTML pages in ${path.relative(process.cwd(), DIST)}/`);
 
 console.log(`\n=== BROKEN INTERNAL LINKS (${broken.size} unique targets) ===`);
 for (const [target, pages] of broken) {

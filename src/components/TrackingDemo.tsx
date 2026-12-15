@@ -23,9 +23,9 @@ export function TrackingDemo() {
 
   return (
     <div className="rounded-2xl border-2 border-brand-green/25 bg-white p-5 sm:p-6 shadow-sm">
-      <h3 className="font-display text-2xl font-bold text-brand-green">Track your repair</h3>
+      <h3 className="font-display text-2xl font-bold text-brand-green">Sample repair timeline</h3>
       <p className="mt-2 text-lg text-brand-charcoal">
-        Simple words at every step — no jargon. (No public worker profiles on the website.)
+        Use the buttons below to see example status updates. This demo isn’t connected to your request.
       </p>
       <ol className="mt-5 space-y-3" aria-label="Job status">
         {steps.map((s, i) => {
@@ -66,9 +66,6 @@ export function TrackingDemo() {
           Next step
         </button>
       </div>
-      <p className="mt-4 text-base text-brand-charcoal/80">
-        Demo only — live tracking updates automatically in the app.
-      </p>
     </div>
   );
 }
