@@ -46,7 +46,6 @@ jobs:
           --health-retries 10
     env:
       PGHOST: 127.0.0.1
-      PGPORT: ${{ job.services.postgis.ports[5432] }}
       PGUSER: postgres
       PGPASSWORD: local-ci-only
       PGDATABASE: handymennetwork_dispatch_test
@@ -58,6 +57,8 @@ jobs:
           node-version: "22"
 
       - name: Apply migrations in disposable database
+        env:
+          PGPORT: ${{ job.services.postgis.ports[5432] }}
         run: |
           createdb --maintenance-db=postgres --template=template0 "$PGDATABASE"
           psql -X -v ON_ERROR_STOP=1 \
@@ -67,4 +68,6 @@ jobs:
             -f supabase/tests/dispatch.sql
 
       - name: Check menu parity and simultaneous acceptance
+        env:
+          PGPORT: ${{ job.services.postgis.ports[5432] }}
         run: node scripts/qa-dispatch.mjs
